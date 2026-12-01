@@ -1,0 +1,72 @@
+name: Build and Release .deb
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v0.1.0)'
+        required: true
+        default: 'v0.1.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build and test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-aarch64-linux-gnu dpkg-dev file python3-h11 python3-cryptography python3-pil
+
+      - name: Run full unit test suite
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Determine release tag and Debian version
+        id: meta
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          VER="${TAG#v}"
+          if [[ "$VER" != *-* ]]; then
+            VER="${VER}-1"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "deb_ver=$VER" >> "$GITHUB_OUTPUT"
+
+      - name: Build ARM64 .deb package
+        run: |
+          python3 scripts/build-deb.py \
+            --cc aarch64-linux-gnu-gcc \
+            --version "${{ steps.meta.outputs.deb_ver }}" \
+            --output .
+
+      - name: Verify ARM64 binary and package contents
+        run: |
+          DEB="netbridge_${{ steps.meta.outputs.deb_ver }}_arm64.deb"
+          dpkg-deb -I "$DEB"
+          dpkg-deb -c "$DEB" | head -n 40
+          tmpdir=$(mktemp -d)
+          dpkg-deb -x "$DEB" "$tmpdir"
+          file "$tmpdir/usr/lib/netbridge/netbridge-lease" | grep -q "ARM aarch64"
+          rm -rf "$tmpdir"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          DEB="netbridge_${{ steps.meta.outputs.deb_ver }}_arm64.deb"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$DEB" --clobber
+          else
+            gh release create "$TAG" "$DEB" \
+              --title "NetBridge $TAG" \
+              --generate-notes
+          fi

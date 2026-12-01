@@ -1177,10 +1177,10 @@ async function loadTrustSection() {
   try {
     const result = await api('trust-probe');
     trustChallenge = result.challenge;
-    $('trust-title').textContent = result.confirmed ? 'Browser trust already confirmed' : 'HTTPS endpoint validated cleanly';
+    $('trust-title').textContent = result.confirmed ? 'Browser trust already confirmed' : 'Confirm NetBridge CA installation';
     $('trust-copy').textContent = result.confirmed
       ? 'This browser is verified for the current Wi-Fi session. An operator can now approve this connection on Administration.'
-      : 'If no certificate warning appeared and you did not click through an exception, confirm below.';
+      : 'First-time visits before trusting the CA will show a browser warning. Once the NetBridge CA is installed on this device, confirm below to enable inspection eligibility.';
     $('trust-form').hidden = result.confirmed;
   } catch (error) {
     $('trust-title').textContent = 'Trust probe unavailable';

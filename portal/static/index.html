@@ -92,7 +92,7 @@
             <div id="trust-http-prompt" hidden>
               <p class="eyebrow">02 // BROWSER TRUST VERIFICATION</p>
               <h3>Switch to HTTPS to verify your installed CA</h3>
-              <p>After installing the root CA, load this check over <code>https://</code> so your browser validates the certificate chain. If a warning appears, finish installing the CA first rather than bypassing the warning.</p>
+              <p>Install the root CA first, then open the HTTPS check below. First-time visits before trusting the CA will show a browser warning; future sessions will load cleanly once trusted.</p>
               <a class="button primary" id="launch-https-trust" href="https://192.168.50.1/#trust-section">Run HTTPS trust check --&gt;</a>
             </div>
             <div id="trust-https-box" hidden>
@@ -100,7 +100,7 @@
               <h3 id="trust-title">Checking TLS session…</h3>
               <p id="trust-copy">Connect this client to the NetBridge Wi-Fi network first.</p>
               <form id="trust-form" hidden>
-                <label class="check"><input type="checkbox" id="no-warning" required><span>I installed the NetBridge CA and loaded this HTTPS page cleanly without bypassing a certificate warning.</span></label>
+                <label class="check"><input type="checkbox" id="no-warning" required><span>I installed and trusted the NetBridge CA on this device.</span></label>
                 <button class="primary" type="submit">Confirm browser trust</button>
               </form>
               <p class="small note-muted">Trust confirmation applies per Wi-Fi association and resets automatically when this device disconnects.</p>

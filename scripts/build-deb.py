@@ -172,7 +172,8 @@ def validate_staging(stage: Path, pkg: str = PKG_NAME):
         raise RuntimeError('Store policy check failed:\n- ' + '\n- '.join(errors))
 
 
-def stage_package(source: Path, stage: Path, version: str, maintainer: str, lease_bin: Path | None = None):
+def stage_package(source: Path, stage: Path, version: str, maintainer: str,
+                  lease_bin: Path | None = None, cc: str = 'cc'):
     """Stage all files for the NetBridge .deb package."""
     lib_dir = stage / 'usr/lib/netbridge'
     exec_scripts = (
@@ -189,7 +190,7 @@ def stage_package(source: Path, stage: Path, version: str, maintainer: str, leas
     if lease_bin is None:
         built_lease = stage / 'netbridge-lease.tmp'
         subprocess.run(
-            ['cc', '-O2', '-Wall', '-Wextra', '-Werror', '-o', str(built_lease),
+            [cc, '-O2', '-Wall', '-Wextra', '-Werror', '-o', str(built_lease),
              str(source / 'scripts/netbridge-lease.c')],
             check=True,
             timeout=120,
@@ -229,14 +230,14 @@ def stage_package(source: Path, stage: Path, version: str, maintainer: str, leas
 
 
 def build_deb(source: Path, output: Path, version: str = DEFAULT_VERSION,
-              maintainer: str = DEFAULT_MAINTAINER, lease_bin: Path | None = None) -> Path:
+              maintainer: str = DEFAULT_MAINTAINER, lease_bin: Path | None = None, cc: str = 'cc') -> Path:
     """Build netbridge_<version>_arm64.deb in output directory (or exact .deb path)."""
     out_path = output / f'{PKG_NAME}_{version}_arm64.deb' if output.is_dir() else output
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as td:
         stage = Path(td) / 'pkg'
         stage.mkdir()
-        stage_package(source, stage, version=version, maintainer=maintainer, lease_bin=lease_bin)
+        stage_package(source, stage, version=version, maintainer=maintainer, lease_bin=lease_bin, cc=cc)
         subprocess.run(['dpkg-deb', '--build', '--root-owner-group', str(stage), str(out_path)],
                        check=True, timeout=120)
     return out_path
@@ -249,8 +250,10 @@ def main():
     parser.add_argument('--maintainer', default=DEFAULT_MAINTAINER, help='Debian Maintainer field')
     parser.add_argument('--output', type=Path, default=source, help='Output directory or .deb file path')
     parser.add_argument('--lease-bin', type=Path, help='Optional pre-compiled netbridge-lease binary')
+    parser.add_argument('--cc', default='cc', help='C compiler for netbridge-lease (e.g. aarch64-linux-gnu-gcc)')
     args = parser.parse_args()
-    deb = build_deb(source, args.output, version=args.version, maintainer=args.maintainer, lease_bin=args.lease_bin)
+    deb = build_deb(source, args.output, version=args.version, maintainer=args.maintainer,
+                    lease_bin=args.lease_bin, cc=args.cc)
     print(f'Built {deb}')
 
 
