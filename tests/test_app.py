@@ -94,6 +94,10 @@ class DebPackagingPolicyTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'runs as root'):
                 build_deb.validate_staging(stage)
 
+    def test_session_redirects_network_start_stdout_away_from_ipc(self):
+        session_src = (ROOT / 'scripts/netbridge-session.py').read_text(encoding='utf-8')
+        self.assertIn('redirect_stdout(sys.stderr)', session_src)
+
 
 if __name__ == '__main__':
     unittest.main()

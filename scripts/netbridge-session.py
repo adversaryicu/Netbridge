@@ -1,5 +1,6 @@
 #!/usr/bin/python3 -I
 """Fixed-command privileged session broker. No caller-controlled root commands."""
+import contextlib
 import importlib.util
 import json
 import os
@@ -66,7 +67,8 @@ def serve():
         config = net.load_config()
     elif config['ap']['country'] != 'auto' and active_reg != config['ap']['country']:
         command('iw', 'reg', 'set', config['ap']['country'], check=False)
-    net.start()
+    with contextlib.redirect_stdout(sys.stderr):
+        net.start()
     command('/usr/bin/python3', str(ROOT / 'netbridge-portal.py'), 'renew', check=False)
     command(
         'systemd-run', '--quiet', '--collect', '--unit=netbridge-controller',
