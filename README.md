@@ -24,6 +24,7 @@ NetBridge turns a Cardputer Zero into a pocket-sized **inline Wi-Fi Network Tap*
 - **Deep Search & Ephemeral Encrypted Browser Archive**: Search on-demand across all headers, URLs, and payloads (`/api/flows-search`), with an opt-in **Browser Capture Archive** (`IndexedDB`, `256 MiB` default configurable limit) encrypted with a RAM-only non-extractable `AES-256-GCM` key (`128-bit` tag, `96-bit` unique IV, bound via AAD to device/CA/session/archive/sequence IDs), protected by Web Locks, 30-minute operator inactivity expiration, and cross-tab session invalidation.
 - **Opt-in & Fail-open**: Uses a persistent device-local RSA-2048 CA (`/trust`), per-client approval expiring on disconnect (`/admin`), and automatic `nftables` fail-open pass-through if `netbridge-proxy.service` stops.
 - **Tuned for 352 MiB RAM**: Bounded `100`-flow / `6 MiB` ring, bounded `zlib` (and optional `zstd`) decompression, `64 KiB` HTTP previews, and a one-shot framebuffer screen (`[R/5]` toggles password visibility).
+- **Unprivileged launcher & streamlined onboarding**: Runs as your normal user with an in-app `sudo` password prompt on launch (`[TAB]` show/hide, `[ENT]` unlock, `[ESC]` exit), memorable `word-4digits` pairing codes, and side-by-side CA download and HTTPS trust verification.
 
 ## Capture Limits, Scope & Export Policy
 
@@ -47,9 +48,29 @@ NetBridge records unredacted traffic within fixed memory bounds suited to the Ca
   - `CSV (Safe)` escapes leading spreadsheet formula characters (`=`, `+`, `-`, `@`, `\t`, `\r`); `CSV (Raw)` preserves exact captured values (open raw CSVs only in trusted tools, not directly in spreadsheet apps).
   - Bulk exports and raw/hex downloads require explicit `confirm=unredacted` (or `X-NetBridge-Confirm-Export: unredacted`).
 
-## Quick Install (via SSH)
+## Installation
 
-Review the source and network policy before installing on a device you own or are authorized to administer. Over Ethernet SSH on the Cardputer Zero:
+Review the source and network policy before installing on a device you own or are authorized to administer.
+
+### Option 1: Debian Package (`.deb`) — Recommended
+
+Download the latest ARM64 `.deb` from [GitHub Releases](https://github.com/adversaryicu/Netbridge/releases) and install it via `apt` on your Cardputer Zero:
+
+```sh
+wget -O netbridge_0.1.0-1_arm64.deb https://github.com/adversaryicu/Netbridge/releases/download/v0.1.0/netbridge_0.1.0-1_arm64.deb
+sudo apt install -y ./netbridge_0.1.0-1_arm64.deb
+```
+
+To remove or fully purge the `.deb` install later:
+
+```sh
+sudo apt remove netbridge   # Remove app/services (retains CA, admin account & config)
+sudo apt purge netbridge    # Remove everything including CA, admin, and service users
+```
+
+### Option 2: Manual Install from Source
+
+Over Ethernet SSH on the Cardputer Zero:
 
 ```sh
 git clone https://github.com/adversaryicu/Netbridge.git
@@ -58,14 +79,7 @@ chmod +x install.sh
 sudo ./install.sh --apt
 ```
 
-`install.sh` checks prerequisites (`--apt` installs missing Debian packages), runs the test suite, configures the `netbridge-ap` NetworkManager profile (generating a `Noun-Noun-4Digit` Wi-Fi passphrase), provisions `/usr/local/lib/netbridge/mitm-venv` (`mitmdump`), compiles the native watchdog, and adds **NetBridge** to APPLaunch.
-
-1. Open **NetBridge** from APPLaunch (press **`R`** or **`5`** to reveal the Wi-Fi password).
-2. Connect your test device, open `http://192.168.50.1/`, install the CA, and verify trust over HTTPS.
-3. Pair the administrator account at `https://192.168.50.1/admin`, approve the client, and enable inspection.
-4. Inspect live traffic at `https://192.168.50.1/inspector`. Press **ESC** on the Cardputer to stop.
-
-### Update, Status & Uninstall
+`install.sh` checks prerequisites (`--apt` installs missing Debian packages), runs the test suite, configures the `netbridge-ap` NetworkManager profile (generating a `Noun-Noun-4Digit` Wi-Fi passphrase), provisions `/usr/lib/netbridge/mitm-venv` (`mitmdump`), compiles the native watchdog, and adds **NetBridge** to APPLaunch.
 
 ```sh
 sudo ./install.sh update             # Pull latest, test, update with automatic rollback (preserves config & CA)
@@ -74,10 +88,17 @@ sudo ./install.sh uninstall          # Remove services/app (retains CA & config)
 sudo ./install.sh uninstall --purge  # Remove everything including CA, admin, and service users
 ```
 
+### First-Time Usage
+
+1. Open **NetBridge** from APPLaunch and enter your `sudo` password when prompted (`[TAB]` toggles visibility; press `[R]` or `[5]` once live to reveal the Wi-Fi password).
+2. Connect your test device to the AP, open `http://192.168.50.1/`, download and trust the CA, then confirm browser trust over HTTPS right beside it.
+3. Pair the administrator account at `https://192.168.50.1/admin` using the `word-4digits` pairing code shown on the Cardputer screen, approve the client, and enable inspection.
+4. Inspect live traffic at `https://192.168.50.1/inspector`. Press **ESC** on the Cardputer to stop and restore your previous Wi-Fi.
+
 ## Security & Distribution
 
 - **Authorized use only**: Device-local secrets (CA private key, Wi-Fi passphrase, admin credentials) never leave the device; NetBridge does not bypass certificate pinning or silently install CAs.
-- **Why GitHub over SSH**: Inline `nftables` redirection (`CAP_NET_ADMIN`) and `NetworkManager` AP control require elevated network privileges, which conflicts with the Cardputer Store's non-root app rule.
+- **No ambient root privileges**: Ships no `setuid` binaries, no `sudoers.d` rules, and no root-running boot services; network elevation happens only when you launch the app and authenticate at runtime.
 
 ## License
 
