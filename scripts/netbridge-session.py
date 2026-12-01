@@ -10,10 +10,10 @@ import time
 import ssl
 import urllib.request
 
-ROOT = Path('/usr/local/lib/netbridge')
+ROOT = Path('/usr/lib/netbridge')
 SNAPSHOT = Path('/run/netbridge-session-state.json')
-UNITS = ['netbridge-proxy.service', 'netbridge-certificate-renew.timer', 'netbridge-certificate-renew.service',
-         'netbridge-portal.service', 'netbridge-controller.service', 'netbridge-ap.service']
+CONTROL_SOCK = Path('/run/netbridge/control.sock')
+UNITS = ['netbridge-proxy.service', 'netbridge-portal.service', 'netbridge-controller.service']
 
 
 def command(*args, check=True):
@@ -29,7 +29,7 @@ def network():
 
 def cleanup():
     # Stop the portal before removing the AP; never modify unrelated units.
-    command('systemctl', 'stop', *UNITS)
+    command('systemctl', 'stop', *UNITS, check=False)
     if SNAPSHOT.exists():
         saved = json.loads(SNAPSHOT.read_text())
         net = network()
@@ -66,9 +66,33 @@ def serve():
         config = net.load_config()
     elif config['ap']['country'] != 'auto' and active_reg != config['ap']['country']:
         command('iw', 'reg', 'set', config['ap']['country'], check=False)
-    command('systemctl', 'start', 'netbridge-ap.service')
-    command('systemctl', 'start', 'netbridge-controller.service', 'netbridge-portal.service',
-            'netbridge-certificate-renew.timer')
+    net.start()
+    command('/usr/bin/python3', str(ROOT / 'netbridge-portal.py'), 'renew', check=False)
+    command(
+        'systemd-run', '--quiet', '--collect', '--unit=netbridge-controller',
+        '--property=Type=simple',
+        '--property=RuntimeDirectory=netbridge',
+        '--property=RuntimeDirectoryMode=0755',
+        '--property=UMask=0077',
+        '--property=NoNewPrivileges=yes',
+        '--property=ProtectSystem=strict',
+        '--property=ProtectHome=yes',
+        '--property=PrivateTmp=yes',
+        '--property=ReadWritePaths=/var/lib/netbridge /etc/netbridge /etc/NetworkManager/system-connections /run/netbridge',
+        '--property=MemoryHigh=64M',
+        '--property=MemoryMax=96M',
+        '--property=TasksMax=32',
+        '--property=Environment=PYTHONDONTWRITEBYTECODE=1',
+        '--property=Environment=MALLOC_ARENA_MAX=1',
+        '--property=Environment=MALLOC_TRIM_THRESHOLD_=32768',
+        '/usr/bin/python3', str(ROOT / 'portal/controller.py'),
+    )
+    sock_deadline = time.monotonic() + 10
+    while not CONTROL_SOCK.exists():
+        if time.monotonic() >= sock_deadline:
+            raise RuntimeError('Controller socket failed to become ready')
+        time.sleep(0.1)
+    command('systemctl', 'start', 'netbridge-portal.service')
     gateway = config['lan']['cidr'].split('/')[0]
     context = ssl.create_default_context(cafile='/var/lib/netbridge/portal-public/netbridge-ca.crt')
     deadline = time.monotonic() + 30
@@ -97,11 +121,11 @@ def main():
         raise SystemExit('Use the installed NetBridge application')
     action = sys.argv[1:]
     if not action:
-        # sudoers grants ONLY this no-argument entry. systemd owns crash cleanup.
+        # systemd owns crash cleanup via transient unit ExecStopPost.
         os.execv('/usr/bin/systemd-run', ['systemd-run', '--quiet', '--pipe', '--wait', '--collect',
             '--unit=netbridge-session', '--property=UMask=0077',
             '--property=TimeoutStopSec=180',
-            '--property=ExecStopPost=/usr/bin/python3 -I /usr/local/lib/netbridge/netbridge-session.py cleanup',
+            '--property=ExecStopPost=/usr/bin/python3 -I /usr/lib/netbridge/netbridge-session.py cleanup',
             '/usr/bin/python3', '-I', str(ROOT / 'netbridge-session.py'), 'serve'])
     elif action == ['serve']:
         serve()

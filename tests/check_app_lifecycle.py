@@ -13,7 +13,7 @@ def command(*args):
 
 
 def launch():
-    process = subprocess.Popen(['sudo', '-n', '/usr/local/lib/netbridge/netbridge-session.py'],
+    process = subprocess.Popen(['sudo', '-n', '/usr/lib/netbridge/netbridge-session.py'],
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
     if not select.select([process.stdout], [], [], 100)[0]:
         raise AssertionError('Session did not become ready')
@@ -50,7 +50,7 @@ def restored(previous):
         time.sleep(1)
     else:
         raise AssertionError('Session cleanup or Wi-Fi restoration failed')
-    for unit in ('netbridge-ap', 'netbridge-controller', 'netbridge-portal', 'netbridge-proxy', 'netbridge-certificate-renew.timer'):
+    for unit in ('netbridge-controller', 'netbridge-portal', 'netbridge-proxy'):
         assert command('systemctl', 'is-active', unit) != 'active', unit
         assert command('systemctl', 'is-enabled', unit) != 'enabled', unit
     print('All NetBridge units stopped; previous Wi-Fi restored; boot startup disabled', flush=True)
@@ -58,10 +58,10 @@ def restored(previous):
 
 previous = command('nmcli', '-g', 'GENERAL.CON-UUID', 'device', 'show', 'wlan0')
 p = launch()
-duplicate = subprocess.run(['sudo', '-n', '/usr/local/lib/netbridge/netbridge-session.py'],
+duplicate = subprocess.run(['sudo', '-n', '/usr/lib/netbridge/netbridge-session.py'],
                            input=b'', capture_output=True, timeout=10)
 assert duplicate.returncode != 0, 'Duplicate instance accepted'
-assert command('systemctl', 'is-active', 'netbridge-ap') == 'active'
+assert command('systemctl', 'is-active', 'netbridge-controller') == 'active'
 print('Duplicate launch rejected without disturbing current session', flush=True)
 p.stdin.close()
 assert p.wait(timeout=160) == 0, p.stderr.read().decode()

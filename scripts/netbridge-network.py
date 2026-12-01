@@ -19,7 +19,7 @@ STATE = Path('/var/lib/netbridge/phase1.json')
 SECRET = Path('/etc/netbridge/ap-passphrase')
 PROFILE = Path('/etc/NetworkManager/system-connections/netbridge-ap.nmconnection')
 UNIT = Path('/etc/systemd/system/netbridge-ap.service')
-SELF = Path('/usr/local/lib/netbridge/netbridge-network.py')
+SELF = Path('/usr/lib/netbridge/netbridge-network.py')
 
 PASSPHRASE_WORDS = (
     'Amber', 'Anchor', 'Arbor', 'Atlas', 'Badge', 'Basalt', 'Beacon', 'Birch',
@@ -226,7 +226,7 @@ method=disabled
 '''
 
 
-def install(source):
+def install(source, package_install=False):
     for command in ('nmcli', 'nft', 'dnsmasq', 'iw', 'ip', 'systemctl'):
         if not shutil.which(command):
             raise RuntimeError(f'Missing prerequisite: {command}')
@@ -234,6 +234,8 @@ def install(source):
     devices = [line.split(':') for line in run('nmcli', '-t', '-f', 'DEVICE,TYPE,STATE', 'device').splitlines()]
     lan_candidates = [d[0] for d in devices if d[1] == 'wifi']
     wan_candidates = [d[0] for d in devices if d[1] == 'ethernet' and d[2] == 'connected']
+    if package_install and not wan_candidates:
+        wan_candidates = [d[0] for d in devices if d[1] == 'ethernet']
     lan = config['network']['lan_interface']
     wan = config['network']['wan_interface']
     if not lan and len(lan_candidates) == 1:
@@ -249,7 +251,7 @@ def install(source):
         check_reg_domain(config['ap']['country'], reg_out)
     routes = json.loads(run('ip', '-j', '-4', 'route'))
     check_conflicts(config, routes, lan)
-    if not any(r.get('dst') == 'default' and r.get('dev') == wan for r in routes):
+    if not package_install and not any(r.get('dst') == 'default' and r.get('dev') == wan for r in routes):
         raise RuntimeError('Ethernet must have a default route before installation')
     # Fail before modifying files if this NM version lacks required properties.
     previous = run('nmcli', '-g', 'GENERAL.CON-UUID', 'device', 'show', lan)
@@ -266,12 +268,13 @@ def install(source):
                  'previous_wifi': previous if previous != '--' else ''}
     run('nft', '--check', '-f', '-', data=firewall(config, state))
     atomic_write(STATE, json.dumps(state, indent=2) + '\n')
-    atomic_write(CONFIG, (source / 'config/phase1.toml').read_text())
+    if not (package_install and CONFIG.exists()):
+        atomic_write(CONFIG, (source / 'config/phase1.toml').read_text())
     if not SECRET.exists():
         atomic_write(SECRET, generate_passphrase() + '\n')
     atomic_write(PROFILE, profile(config, state, SECRET.read_text().strip()))
-    atomic_write(SELF, Path(__file__).read_text(), 0o755)
-    atomic_write(UNIT, (source / 'systemd/netbridge-ap.service').read_text(), 0o644)
+    if not package_install:
+        atomic_write(SELF, Path(__file__).read_text(), 0o755)
     run('nmcli', 'connection', 'load', str(PROFILE))
     run('systemctl', 'daemon-reload')
     print('Installed. Hotspot is not started or enabled automatically by install.')
@@ -310,7 +313,7 @@ def restore_previous(state):
 
 def rollback():
     state = load_state()
-    run('systemctl', 'disable', '--now', 'netbridge-ap.service')
+    run('systemctl', 'disable', '--now', 'netbridge-ap.service', check=False)
     stop()
     restore_previous(state)
     print('Hotspot disabled; previous Wi-Fi activation requested. Ethernet unchanged.')
@@ -344,32 +347,42 @@ def password():
         raise ValueError('Use 8-63 ASCII letters, numbers or common punctuation; no spaces')
     config, state = load_config(), load_state()
     old_secret, old_profile = SECRET.read_text(), PROFILE.read_text()
-    was_active = run('systemctl', 'is-active', 'netbridge-ap', check=False) == 'active'
+    was_active = run('nmcli', '-g', 'GENERAL.CON-UUID', 'device', 'show', state['lan'], check=False) == state['uuid']
     try:
         atomic_write(SECRET, new + '\n')
         atomic_write(PROFILE, profile(config, state, new))
         run('nmcli', 'connection', 'load', str(PROFILE))
         if was_active:
-            run('systemctl', 'restart', 'netbridge-ap')
+            stop()
+            start()
     except Exception:
         atomic_write(SECRET, old_secret)
         atomic_write(PROFILE, old_profile)
         run('nmcli', 'connection', 'load', str(PROFILE), check=False)
         if was_active:
-            run('systemctl', 'restart', 'netbridge-ap', check=False)
+            stop()
+            start()
         raise
     print('AP password changed. Reconnect clients using the new password.')
+
+
+def _default_source():
+    here = Path(__file__).resolve().parent
+    if (here / 'config/phase1.toml').is_file():
+        return here
+    return here.parent
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=['install', 'start', 'stop', 'rollback', 'uninstall', 'status', 'credentials', 'password'])
-    parser.add_argument('--source', type=Path, default=Path(__file__).resolve().parents[1])
+    parser.add_argument('--source', type=Path, default=_default_source())
+    parser.add_argument('--package-install', action='store_true', help='Install during .deb package configuration (skip copying self and allow disconnected WAN)')
     args = parser.parse_args()
     if os.geteuid() != 0:
         parser.error('Run with sudo')
     if args.action == 'install':
-        install(args.source)
+        install(args.source, package_install=args.package_install)
     elif args.action == 'credentials':
         print(f"SSID: {load_config()['ap']['ssid']}\nPassword: {SECRET.read_text().strip()}")
     else:

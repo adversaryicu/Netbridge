@@ -930,7 +930,7 @@ class Controller:
                 raise Failure('Wi-Fi password must be 8-63 letters, numbers or common punctuation, without spaces')
             async def change_ap():
                 async with self.operation:
-                    spec = importlib.util.spec_from_file_location('nbnetwork', '/usr/local/lib/netbridge/netbridge-network.py')
+                    spec = importlib.util.spec_from_file_location('nbnetwork', '/usr/lib/netbridge/netbridge-network.py')
                     module = importlib.util.module_from_spec(spec)
                     spec.loader.exec_module(module)
                     config = module.load_config()
@@ -942,7 +942,8 @@ class Controller:
                         module.atomic_write(module.SECRET, password + '\n')
                         module.atomic_write(module.PROFILE, module.profile(config, module.load_state(), password))
                         await self.command('nmcli', 'connection', 'load', str(module.PROFILE))
-                        await self.command('systemctl', 'restart', 'netbridge-ap')
+                        await asyncio.to_thread(module.stop)
+                        await asyncio.to_thread(module.start)
                         self.config = config
                         self.clients.clear()
                         await self.sync_inspection_firewall(force=True)
@@ -952,7 +953,8 @@ class Controller:
                         module.atomic_write(module.SECRET, old_secret)
                         module.atomic_write(module.PROFILE, old_profile)
                         await self.command('nmcli', 'connection', 'load', str(module.PROFILE))
-                        await self.command('systemctl', 'restart', 'netbridge-ap')
+                        await asyncio.to_thread(module.stop)
+                        await asyncio.to_thread(module.start)
                         raise
             self.pending = True
             asyncio.create_task(self.delayed(change_ap))

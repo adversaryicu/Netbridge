@@ -8,11 +8,12 @@ import re
 import subprocess
 
 SOURCE = Path(__file__).resolve().parents[1]
-DEST = Path('/usr/local/lib/netbridge')
+DEST = Path('/usr/lib/netbridge')
+LEGACY_DEST = Path('/usr/local/lib/netbridge')
 
 
-def run(*args):
-    subprocess.run(args, check=True, timeout=180)
+def run(*args, check=True):
+    subprocess.run(args, check=check, timeout=180)
 
 
 def write(path, data, mode):
@@ -39,21 +40,17 @@ def main():
     run('systemctl', 'stop', 'netbridge-session.service') if Path('/run/systemd/transient/netbridge-session.service').exists() else None
     write(DEST / 'netbridge-lease', binary.read_bytes(), 0o755)
     # Stop old prototype services before changing to launch-only operation.
-    run('systemctl', 'stop', 'netbridge-certificate-renew.service')
+    run('systemctl', 'stop', 'netbridge-certificate-renew.service', check=False)
     run('systemctl', 'disable', '--now', 'netbridge-certificate-renew.timer',
-        'netbridge-portal.service', 'netbridge-controller.service', 'netbridge-ap.service')
-    run('/usr/bin/python3', str(DEST / 'netbridge-network.py'), 'rollback')
-    for name in ('netbridge-session.py', 'netbridge-app.py', 'netbridge-screen.py'):
+        'netbridge-portal.service', 'netbridge-controller.service', 'netbridge-ap.service', check=False)
+    if (DEST / 'netbridge-network.py').exists():
+        run('/usr/bin/python3', str(DEST / 'netbridge-network.py'), 'rollback', check=False)
+    elif (LEGACY_DEST / 'netbridge-network.py').exists():
+        run('/usr/bin/python3', str(LEGACY_DEST / 'netbridge-network.py'), 'rollback', check=False)
+    for name in ('netbridge-session.py', 'netbridge-app.py', 'netbridge-screen.py', 'netbridge-manage.py'):
         write(DEST / name, (SOURCE / 'scripts' / name).read_bytes(), 0o755)
-    # Empty quoted argument list in sudoers permits no arguments, not arbitrary arguments.
-    policy = f'{args.user} ALL=(root) NOPASSWD: /usr/local/lib/netbridge/netbridge-session.py ""\n'
-    candidate = Path('/etc/sudoers.d/netbridge-app.new')
-    write(candidate, policy.encode(), 0o440)
-    try:
-        run('/usr/sbin/visudo', '-cf', str(candidate))
-        candidate.replace('/etc/sudoers.d/netbridge-app')
-    finally:
-        candidate.unlink(missing_ok=True)
+    # Remove any legacy passwordless sudoers rule; NetBridge prompts in-app at runtime.
+    Path('/etc/sudoers.d/netbridge-app').unlink(missing_ok=True)
     write(Path('/usr/share/APPLaunch/share/images/netbridge-icon.png'),
           (SOURCE / 'assets/netbridge-icon.png').read_bytes(), 0o644)
     write(DEST / 'adversaryicu-logo.png',

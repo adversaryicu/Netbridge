@@ -15,21 +15,25 @@ import subprocess
 import sys
 
 SOURCE = Path(__file__).resolve().parents[1]
-DEST = Path('/usr/local/lib/netbridge')
+DEST = Path('/usr/lib/netbridge')
+LEGACY_DEST = Path('/usr/local/lib/netbridge')
 ETC_DIR = Path('/etc/netbridge')
 VAR_DIR = Path('/var/lib/netbridge')
 RUN_DIR = Path('/run/netbridge')
 SESSION_STATE = Path('/run/netbridge-session-state.json')
-SYSTEMD_DIR = Path('/etc/systemd/system')
+SYSTEMD_DIR = Path('/usr/lib/systemd/system')
+LEGACY_SYSTEMD_DIR = Path('/etc/systemd/system')
 SUDOERS_FILE = Path('/etc/sudoers.d/netbridge-app')
 APPLAUNCH_APPS = Path('/usr/share/APPLaunch/applications')
 APPLAUNCH_IMAGES = Path('/usr/share/APPLaunch/share/images')
 
 SYSTEMD_UNITS = (
-    'netbridge-ap.service',
-    'netbridge-controller.service',
     'netbridge-portal.service',
     'netbridge-proxy.service',
+)
+LEGACY_SYSTEMD_UNITS = (
+    'netbridge-ap.service',
+    'netbridge-controller.service',
     'netbridge-certificate-renew.service',
     'netbridge-certificate-renew.timer',
 )
@@ -283,10 +287,12 @@ def do_uninstall(args):
     require_root()
     if Path('/run/systemd/transient/netbridge-session.service').exists():
         run('systemctl', 'stop', 'netbridge-session.service', check=False, timeout=45)
-    for unit in reversed(SYSTEMD_UNITS):
+    for unit in (*reversed(SYSTEMD_UNITS), *reversed(LEGACY_SYSTEMD_UNITS)):
         run('systemctl', 'disable', '--now', unit, check=False, timeout=45)
 
     net_script = DEST / 'netbridge-network.py'
+    if not net_script.exists():
+        net_script = LEGACY_DEST / 'netbridge-network.py'
     state_file = VAR_DIR / 'phase1.json'
     if net_script.exists() and state_file.exists():
         run(sys.executable, str(net_script), 'rollback', check=False, timeout=60)
@@ -298,8 +304,9 @@ def do_uninstall(args):
             pass
     run('nft', 'delete', 'table', 'inet', 'netbridge', check=False, timeout=15)
 
-    for unit in SYSTEMD_UNITS:
+    for unit in (*SYSTEMD_UNITS, *LEGACY_SYSTEMD_UNITS):
         (SYSTEMD_DIR / unit).unlink(missing_ok=True)
+        (LEGACY_SYSTEMD_DIR / unit).unlink(missing_ok=True)
     for path in (
         SUDOERS_FILE,
         APPLAUNCH_APPS / 'netbridge.desktop',
@@ -308,6 +315,7 @@ def do_uninstall(args):
     ):
         path.unlink(missing_ok=True)
     shutil.rmtree(DEST, ignore_errors=True)
+    shutil.rmtree(LEGACY_DEST, ignore_errors=True)
     shutil.rmtree(RUN_DIR, ignore_errors=True)
     run('systemctl', 'daemon-reload', check=False, timeout=30)
 
@@ -325,7 +333,7 @@ def do_uninstall(args):
 def do_status(_args):
     installed = (DEST / 'netbridge-network.py').exists() and (ETC_DIR / 'phase1.toml').exists()
     print(f'Installed: {"yes" if installed else "no"}')
-    for unit in ('netbridge-session', *SYSTEMD_UNITS):
+    for unit in ('netbridge-session', 'netbridge-controller', *SYSTEMD_UNITS):
         res = run('systemctl', 'is-active', unit, check=False, capture=True, timeout=10)
         state = (res.stdout or '').strip() or 'inactive'
         print(f'  {unit}: {state}')

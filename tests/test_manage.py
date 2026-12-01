@@ -55,10 +55,12 @@ class ManageTests(unittest.TestCase):
 
             with patch.object(manage, 'require_root'), \
                  patch.object(manage, 'DEST', dest), \
+                 patch.object(manage, 'LEGACY_DEST', base / 'legacy_dest'), \
                  patch.object(manage, 'ETC_DIR', etc_dir), \
                  patch.object(manage, 'VAR_DIR', var_dir), \
                  patch.object(manage, 'RUN_DIR', run_dir), \
                  patch.object(manage, 'SYSTEMD_DIR', sysd), \
+                 patch.object(manage, 'LEGACY_SYSTEMD_DIR', base / 'legacy_sysd'), \
                  patch.object(manage, 'SUDOERS_FILE', sudoers), \
                  patch.object(manage, 'APPLAUNCH_APPS', apps), \
                  patch.object(manage, 'APPLAUNCH_IMAGES', imgs), \
@@ -81,10 +83,12 @@ class ManageTests(unittest.TestCase):
             dest.mkdir(parents=True)
             with patch.object(manage, 'require_root'), \
                  patch.object(manage, 'DEST', dest), \
+                 patch.object(manage, 'LEGACY_DEST', base / 'legacy_dest'), \
                  patch.object(manage, 'ETC_DIR', etc_dir), \
                  patch.object(manage, 'VAR_DIR', var_dir), \
                  patch.object(manage, 'RUN_DIR', run_dir), \
                  patch.object(manage, 'SYSTEMD_DIR', sysd), \
+                 patch.object(manage, 'LEGACY_SYSTEMD_DIR', base / 'legacy_sysd'), \
                  patch.object(manage, 'SUDOERS_FILE', sudoers), \
                  patch.object(manage, 'APPLAUNCH_APPS', apps), \
                  patch.object(manage, 'APPLAUNCH_IMAGES', imgs), \

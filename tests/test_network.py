@@ -2,6 +2,7 @@
 import importlib.util
 from pathlib import Path
 import subprocess
+import tempfile
 import tomllib
 import unittest
 from unittest.mock import patch
@@ -114,6 +115,44 @@ class NetworkTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'retaining firewall'):
                 network.stop()
             self.assertFalse(any(c.args[:2] == ('nft', 'delete') for c in run.call_args_list))
+
+    def test_package_install_allows_disconnected_ethernet(self):
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            src = Path(__file__).resolve().parents[1]
+            state_path = base / 'var/phase1.json'
+            cfg_path = base / 'etc/phase1.toml'
+            sec_path = base / 'etc/ap-passphrase'
+            prof_path = base / 'nm/netbridge-ap.nmconnection'
+            unit_path = base / 'systemd/netbridge-ap.service'
+            self_path = base / 'lib/netbridge-network.py'
+
+            def fake_run(*args, **kwargs):
+                if args == ('nmcli', '-t', '-f', 'DEVICE,TYPE,STATE', 'device'):
+                    return 'wlan0:wifi:connected\neth0:ethernet:unavailable'
+                if args[:2] == ('iw', 'reg'):
+                    return 'country US: DFS-FCC'
+                if args == ('ip', '-j', '-4', 'route'):
+                    return '[{"dst": "default", "dev": "wlan0"}]'
+                if args[:3] == ('nmcli', '-g', 'GENERAL.CON-UUID'):
+                    return '--'
+                return ''
+
+            with patch.object(network, 'STATE', state_path), \
+                 patch.object(network, 'CONFIG', cfg_path), \
+                 patch.object(network, 'SECRET', sec_path), \
+                 patch.object(network, 'PROFILE', prof_path), \
+                 patch.object(network, 'UNIT', unit_path), \
+                 patch.object(network, 'SELF', self_path), \
+                 patch.object(network.shutil, 'which', return_value='/usr/bin/true'), \
+                 patch.object(network, 'run', side_effect=fake_run):
+                network.install(src, package_install=True)
+
+            self.assertTrue(state_path.exists())
+            self.assertTrue(cfg_path.exists())
+            self.assertTrue(prof_path.exists())
+            self.assertFalse(unit_path.exists())
+            self.assertFalse(self_path.exists())
 
 
 if __name__ == '__main__':

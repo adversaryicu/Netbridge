@@ -54,7 +54,7 @@ def _load_font(size, bold=False):
 
 def _load_logo(size=44):
     for candidate in (
-        Path('/usr/local/lib/netbridge/adversaryicu-logo.png'),
+        Path('/usr/lib/netbridge/adversaryicu-logo.png'),
         Path(__file__).resolve().parents[1] / 'assets/adversaryicu-logo.png',
     ):
         if candidate.is_file():
@@ -89,8 +89,14 @@ def render(data):
 
     is_msg = 'message' in data
     is_country = data.get('prompt') == 'country'
+    is_sudo = data.get('prompt') == 'sudo'
     msg_lower = str(data.get('message', '')).lower()
-    if is_country:
+    if is_sudo:
+        if data.get('error'):
+            badge, b_bg, b_fg, b_bd = 'AUTH', WARN_BG, WARN_FG, WARN_BORDER
+        else:
+            badge, b_bg, b_fg, b_bd = 'AUTH', '#19222D', '#9BB4CE', '#2E4054'
+    elif is_country:
         badge, b_bg, b_fg, b_bd = 'SETUP', '#19222D', '#9BB4CE', '#2E4054'
     elif is_msg:
         if 'unable' in msg_lower or 'fail' in msg_lower or 'error' in msg_lower:
@@ -110,7 +116,41 @@ def render(data):
     # Main content panel
     draw.rectangle((8, 34, 311, 141), fill=SURFACE, outline=BORDER)
 
-    if is_country:
+    if is_sudo:
+        user = str(data.get('user') or '').strip()
+        subtitle = f'Enter sudo password for {user}' if user else 'Enter sudo password to start tap'
+        text(18, 42, 'Sudo Required', 14, TEXT, 284, bold=True)
+        text(18, 60, subtitle, 11, TEXT_MUTED, 284)
+
+        verifying = bool(data.get('verifying', False))
+        show_pw = bool(data.get('show_password', False))
+        raw_val = str(data.get('value', '') or '')
+        display_val = raw_val if show_pw else ('•' * len(raw_val))
+        if not verifying:
+            display_val += '_'
+
+        box_bd = LIVE_BORDER if verifying else ACCENT_RED
+        draw.rectangle((16, 78, 303, 110), fill=RAISED, outline=box_bd)
+
+        has_shift = bool(data.get('shift', False))
+        max_text_w = 242 if has_shift else 274
+        pw_font = _load_font(13, bold=False)
+        if draw.textlength(display_val, font=pw_font) > max_text_w:
+            trimmed = display_val
+            while len(trimmed) > 1 and draw.textlength('…' + trimmed, font=pw_font) > max_text_w:
+                trimmed = trimmed[1:]
+            display_val = '…' + trimmed
+        draw.text((23, 86), display_val, font=pw_font, fill=LIVE_FG if show_pw else TEXT)
+
+        if has_shift:
+            draw.rectangle((270, 84, 297, 104), fill='#19222D', outline='#2E4054')
+            text(274, 88, 'SHF', 10, '#9BB4CE', 24, bold=True)
+
+        if verifying:
+            text(18, 118, 'Verifying password…', 11, TEXT_SEC, 284)
+        elif data.get('error'):
+            text(18, 118, str(data['error']), 11, WARN_FG, 284)
+    elif is_country:
         code = str(data.get('code', '') or '').upper()[:2]
         text(18, 43, 'Set Wi-Fi Country Code', 14, TEXT, 284, bold=True)
         text(18, 63, 'Type 2-letter ISO code (e.g. US, GB, DE)', 11, TEXT_MUTED, 284)
@@ -148,7 +188,11 @@ def render(data):
     # Footer keybar
     draw.rectangle((0, 146, 319, 169), fill=RAISED)
     draw.rectangle((0, 146, 319, 146), fill=BORDER)
-    if is_country:
+    if is_sudo:
+        toggle_label = '[ENT] UNLOCK   [TAB] HIDE' if data.get('show_password', False) else '[ENT] UNLOCK   [TAB] SHOW'
+        text(10, 151, toggle_label, 11, TEXT_SEC, 210, bold=True)
+        text(236, 151, '[ESC] EXIT', 11, ACCENT_RED, 78, bold=True)
+    elif is_country:
         text(10, 151, '[A-Z] TYPE   [ENT] SAVE', 11, TEXT_SEC, 190, bold=True)
         text(228, 151, '[ESC] EXIT', 11, ACCENT_RED, 86, bold=True)
     else:

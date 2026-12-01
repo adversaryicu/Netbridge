@@ -14,16 +14,23 @@ import sys
 import time
 import tomllib
 
-SOURCE = Path(__file__).resolve().parents[1]
-INSTALL = Path('/usr/local/lib/netbridge/portal')
-VENV = Path('/usr/local/lib/netbridge/mitm-venv')
+def _default_source():
+    here = Path(__file__).resolve().parent
+    if (here / 'portal').is_dir():
+        return here
+    return here.parent
+
+
+SOURCE = _default_source()
+INSTALL = Path('/usr/lib/netbridge/portal')
+VENV = Path('/usr/lib/netbridge/mitm-venv')
 BASE = Path('/var/lib/netbridge')
 PROXY_CA = Path('/etc/netbridge/proxy-ca')
 MITMPROXY_VERSION = '12.3.1'
 
 
-def run(*args, timeout=90):
-    subprocess.run(args, check=True, timeout=timeout)
+def run(*args, timeout=90, check=True):
+    subprocess.run(args, check=check, timeout=timeout)
 
 
 def ensure_service_account(username):
@@ -67,7 +74,7 @@ def pairing():
     print('One-time pairing code (expires in 15 minutes): ' + code)
 
 
-def install():
+def install(package_install=False):
     import h11
     import cryptography
     config = tomllib.loads(Path('/etc/netbridge/phase1.toml').read_text())
@@ -75,10 +82,11 @@ def install():
     account = ensure_service_account('netbridge-portal')
     proxy_account = ensure_service_account('netbridge-proxy')
     ensure_mitm_venv()
-    INSTALL.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(SOURCE / 'portal', INSTALL, dirs_exist_ok=True, ignore=shutil.ignore_patterns('__pycache__'))
-    for path in INSTALL.rglob('*'):
-        os.chmod(path, 0o755 if path.is_dir() else 0o644)
+    if not package_install:
+        INSTALL.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(SOURCE / 'portal', INSTALL, dirs_exist_ok=True, ignore=shutil.ignore_patterns('__pycache__'))
+        for path in INSTALL.rglob('*'):
+            os.chmod(path, 0o755 if path.is_dir() else 0o644)
     pki = module()
     pki.refresh(BASE / 'ca', BASE / 'portal-public', Path('/etc/netbridge/portal-tls'), gateway, account.pw_gid,
                 proxy_dir=PROXY_CA, proxy_gid=proxy_account.pw_gid)
@@ -90,10 +98,10 @@ def install():
     pki.write(dhparam_path, dhparam, 0o640)
     os.chown(dhparam_path, 0, proxy_account.pw_gid)
     pki.write('/etc/netbridge/portal.json', json.dumps({'gateway': gateway}), 0o644)
-    for filename in ('netbridge-controller.service', 'netbridge-portal.service', 'netbridge-proxy.service',
-                     'netbridge-certificate-renew.service', 'netbridge-certificate-renew.timer'):
-        pki.write(Path('/etc/systemd/system') / filename, (SOURCE / 'systemd' / filename).read_bytes(), 0o644)
-    pki.write('/usr/local/lib/netbridge/netbridge-portal.py', Path(__file__).read_bytes(), 0o755)
+    if not package_install:
+        for filename in ('netbridge-portal.service', 'netbridge-proxy.service'):
+            pki.write(Path('/usr/lib/systemd/system') / filename, (SOURCE / 'systemd' / filename).read_bytes(), 0o644)
+        pki.write('/usr/lib/netbridge/netbridge-portal.py', Path(__file__).read_bytes(), 0o755)
     run('systemctl', 'daemon-reload')
     print('Portal and proxy installed without boot startup. Open NetBridge to start it. CA identity retained.')
     print('Onboarding: http://' + gateway + '/  Administration: https://' + gateway + '/admin')
@@ -102,11 +110,12 @@ def install():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=['install', 'pairing-code', 'fingerprint', 'disable', 'renew'])
+    parser.add_argument('--package-install', action='store_true', help='Install during .deb package configuration (skip copying packaged files)')
     args = parser.parse_args()
     if os.geteuid() != 0:
         raise SystemExit('Run with sudo')
     if args.action == 'install':
-        install()
+        install(package_install=args.package_install)
     elif args.action == 'pairing-code':
         pairing()
     elif args.action == 'fingerprint':
@@ -122,11 +131,12 @@ def main():
             proxy_dir = None
         if module().refresh(BASE / 'ca', BASE / 'portal-public', Path('/etc/netbridge/portal-tls'), gateway,
                             account.pw_gid, proxy_dir=proxy_dir, proxy_gid=proxy_gid):
-            run('systemctl', 'restart', 'netbridge-portal')
+            if subprocess.run(['systemctl', 'is-active', '--quiet', 'netbridge-portal'], check=False).returncode == 0:
+                run('systemctl', 'restart', 'netbridge-portal')
             print('Renewed portal leaf certificate; CA identity unchanged.')
     else:
-        run('systemctl', 'disable', '--now', 'netbridge-certificate-renew.timer')
-        run('systemctl', 'disable', '--now', 'netbridge-proxy', 'netbridge-portal', 'netbridge-controller')
+        run('systemctl', 'disable', '--now', 'netbridge-certificate-renew.timer', check=False)
+        run('systemctl', 'disable', '--now', 'netbridge-proxy', 'netbridge-portal', 'netbridge-controller', check=False)
         print('Portal, proxy and controller stopped. CA/admin data retained; Internet sharing is unchanged.')
 
 
