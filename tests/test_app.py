@@ -17,6 +17,7 @@ def _load(name, rel_path):
 app = _load('netbridge_app', 'scripts/netbridge-app.py')
 screen = _load('netbridge_screen', 'scripts/netbridge-screen.py')
 build_deb = _load('netbridge_build_deb', 'scripts/build-deb.py')
+portal_cli = _load('netbridge_portal_cli', 'scripts/netbridge-portal.py')
 
 
 class KeyDecodeTests(unittest.TestCase):
@@ -97,6 +98,20 @@ class DebPackagingPolicyTests(unittest.TestCase):
     def test_session_redirects_network_start_stdout_away_from_ipc(self):
         session_src = (ROOT / 'scripts/netbridge-session.py').read_text(encoding='utf-8')
         self.assertIn('redirect_stdout(sys.stderr)', session_src)
+
+
+class PairingAndPortalLayoutTests(unittest.TestCase):
+    def test_pairing_code_format_and_normalization(self):
+        for _ in range(10):
+            code = portal_cli.generate_pairing_code()
+            self.assertRegex(code, r'^[a-z]+-\d{4}$')
+            word, digits = code.split('-')
+            self.assertEqual(portal_cli.normalize_pairing_code(code), word + digits)
+            self.assertEqual(portal_cli.normalize_pairing_code(f'  {word.upper()} {digits} '), word + digits)
+
+    def test_trust_section_is_above_guides_in_setup_page(self):
+        html = (ROOT / 'portal/static/index.html').read_text(encoding='utf-8')
+        self.assertLess(html.index('id="trust-section"'), html.index('<section class="guides">'))
 
 
 if __name__ == '__main__':

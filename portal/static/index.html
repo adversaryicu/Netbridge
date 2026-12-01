@@ -80,27 +80,45 @@
 
         <div class="setup-grid">
           <article class="panel">
-            <p class="eyebrow">CA PROVISIONING</p>
+            <p class="eyebrow">01 // CA PROVISIONING</p>
             <h3>Install only on authorized test hardware</h3>
             <p>This gateway signs TLS leaf certificates dynamically when inspection is explicitly enabled. Installing the root CA does not enable interception by itself, and pinned apps or VPN tunnels remain un-decrypted.</p>
             <div class="action-row">
               <a class="button primary" href="/ca.crt">Download NetBridge-CA.crt --&gt;</a>
-              <a class="button quiet" href="#trust-section" id="jump-trust">Verify trust below</a>
             </div>
           </article>
 
-          <aside class="panel certificate">
-            <p class="eyebrow">IDENTITY METADATA</p>
-            <h3 id="ca-name">Loading certificate…</h3>
-            <dl class="kv-dl">
-              <dt>SHA-256 FINGERPRINT</dt>
-              <dd class="fingerprint" id="fingerprint">Querying gateway…</dd>
-              <dt>VALID UNTIL</dt>
-              <dd id="ca-expiry">—</dd>
-            </dl>
-            <p class="small">Cross-check this digest against the Cardputer terminal or trusted SSH output before trusting it in your OS keychain.</p>
-          </aside>
+          <article class="panel" id="trust-section">
+            <div id="trust-http-prompt" hidden>
+              <p class="eyebrow">02 // BROWSER TRUST VERIFICATION</p>
+              <h3>Switch to HTTPS to verify your installed CA</h3>
+              <p>After installing the root CA, load this check over <code>https://</code> so your browser validates the certificate chain. If a warning appears, finish installing the CA first rather than bypassing the warning.</p>
+              <a class="button primary" id="launch-https-trust" href="https://192.168.50.1/#trust-section">Run HTTPS trust check --&gt;</a>
+            </div>
+            <div id="trust-https-box" hidden>
+              <p class="eyebrow">02 // HTTPS HANDSHAKE VERIFIED</p>
+              <h3 id="trust-title">Checking TLS session…</h3>
+              <p id="trust-copy">Connect this client to the NetBridge Wi-Fi network first.</p>
+              <form id="trust-form" hidden>
+                <label class="check"><input type="checkbox" id="no-warning" required><span>I installed the NetBridge CA and loaded this HTTPS page cleanly without bypassing a certificate warning.</span></label>
+                <button class="primary" type="submit">Confirm browser trust</button>
+              </form>
+              <p class="small note-muted">Trust confirmation applies per Wi-Fi association and resets automatically when this device disconnects.</p>
+            </div>
+          </article>
         </div>
+
+        <aside class="panel certificate" style="margin-top: 20px;">
+          <p class="eyebrow">IDENTITY METADATA</p>
+          <h3 id="ca-name">Loading certificate…</h3>
+          <dl class="kv-dl">
+            <dt>SHA-256 FINGERPRINT</dt>
+            <dd class="fingerprint" id="fingerprint">Querying gateway…</dd>
+            <dt>VALID UNTIL</dt>
+            <dd id="ca-expiry">—</dd>
+          </dl>
+          <p class="small">Cross-check this digest against the Cardputer terminal or trusted SSH output before trusting it in your OS keychain.</p>
+        </aside>
 
         <section class="guides">
           <details open><summary>Windows</summary><p>Open the downloaded certificate, choose <strong>Install Certificate</strong> → <strong>Current User</strong> → <strong>Place all certificates in the following store</strong> → <strong>Trusted Root Certification Authorities</strong>. Verify the name and SHA-256 fingerprint before confirming.</p><p>Removal: open <code>certmgr.msc</code>, locate this CA under Trusted Root Certification Authorities → Certificates, and delete only that entry.</p></details>
@@ -109,35 +127,6 @@
           <details><summary>Android</summary><p>Install via Settings → Security &amp; privacy → Encryption &amp; credentials → Install a certificate → CA certificate. Note that Android user CAs do not apply to apps targeting modern network security configs without app modification. <a href="https://support.google.com/pixelphone/answer/2844832?hl=en" target="_blank" rel="noreferrer">Android documentation</a>.</p></details>
           <details><summary>Linux &amp; Firefox</summary><p>Debian/Ubuntu: copy as <code>.crt</code> into <code>/usr/local/share/ca-certificates/</code> and run <code>sudo update-ca-certificates</code>. For Firefox, import under Settings → Privacy &amp; Security → Certificates → View Certificates → Authorities. <a href="https://support.mozilla.org/en-US/kb/setting-certificate-authorities-firefox" target="_blank" rel="noreferrer">Mozilla documentation</a>.</p></details>
         </section>
-      </section>
-
-      <section class="page-section" id="trust-section">
-        <div class="section-heading section-heading--split">
-          <div>
-            <p class="section-heading__label">02</p>
-            <h2 class="section-heading__title">Browser Trust Verification</h2>
-          </div>
-          <p class="section-heading__utility">$ curl --cacert NetBridge-CA.crt https://192.168.50.1/api/trust-probe</p>
-        </div>
-
-        <article class="panel">
-          <div id="trust-http-prompt" hidden>
-            <p class="eyebrow">TLS PROBE REQUIRED</p>
-            <h3>Switch to HTTPS to test your installed CA</h3>
-            <p>This check must load over <code>https://</code> so your browser validates the gateway certificate chain. If a warning appears, return to Step 01 and verify the CA store installation rather than clicking through a warning.</p>
-            <a class="button primary" id="launch-https-trust" href="https://192.168.50.1/#trust-section">Run HTTPS trust check --&gt;</a>
-          </div>
-          <div id="trust-https-box" hidden>
-            <p class="eyebrow">HTTPS HANDSHAKE VERIFIED</p>
-            <h3 id="trust-title">Checking TLS session…</h3>
-            <p id="trust-copy">Connect this client to the NetBridge Wi-Fi network first.</p>
-            <form id="trust-form" hidden>
-              <label class="check"><input type="checkbox" id="no-warning" required><span>I installed the NetBridge CA and loaded this HTTPS page cleanly without bypassing a certificate warning.</span></label>
-              <button class="primary" type="submit">Confirm browser trust</button>
-            </form>
-            <p class="small note-muted">Trust confirmation applies per Wi-Fi association and resets automatically when this device disconnects.</p>
-          </div>
-        </article>
       </section>
     </section>
 
@@ -151,7 +140,7 @@
         <form id="auth-form">
           <div id="pair-field" hidden>
             <label for="pair-code">One-time pairing code</label>
-            <input id="pair-code" autocomplete="off" maxlength="64">
+            <input id="pair-code" autocomplete="off" maxlength="64" placeholder="e.g. amber-4829">
             <p class="small">Shown on the Cardputer screen before initial pairing. Expires after 15 minutes.</p>
           </div>
           <label for="admin-password">Administrator password</label>

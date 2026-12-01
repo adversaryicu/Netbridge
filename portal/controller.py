@@ -773,8 +773,11 @@ class Controller:
                     if not PAIR.exists():
                         raise Failure('Generate a pairing code on the device first', 403)
                     pair = json.loads(PAIR.read_text())
-                    candidate = hashlib.sha256(str(data.get('code', '')).encode()).hexdigest()
-                    if pair['expires'] < time.time() or not hmac.compare_digest(candidate, pair['hash']):
+                    raw_code = str(data.get('code', ''))
+                    candidate = hashlib.sha256(raw_code.encode()).hexdigest()
+                    normalized = hashlib.sha256(re.sub(r'[\s-]+', '', raw_code.strip().lower()).encode()).hexdigest()
+                    valid_pair = hmac.compare_digest(candidate, pair['hash']) or hmac.compare_digest(normalized, pair['hash'])
+                    if pair['expires'] < time.time() or not valid_pair:
                         raise Failure('Pairing code is invalid or expired', 403)
                     record = await self.password_work('hash', data.get('password'))
                     write(ADMIN, json.dumps(record))

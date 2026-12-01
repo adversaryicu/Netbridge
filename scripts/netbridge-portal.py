@@ -6,7 +6,11 @@ import ipaddress
 import json
 import os
 from pathlib import Path
-import pwd
+try:
+    import pwd
+except ImportError:
+    pwd = None
+import re
 import secrets
 import shutil
 import subprocess
@@ -66,11 +70,34 @@ def module():
     return pki
 
 
+PAIRING_WORDS = (
+    'amber', 'anchor', 'arbor', 'atlas', 'badge', 'basalt', 'beacon', 'birch',
+    'bridge', 'brook', 'canyon', 'cedar', 'cipher', 'cobalt', 'comet', 'copper',
+    'coral', 'crest', 'crown', 'delta', 'drift', 'ember', 'falcon', 'field',
+    'flint', 'forest', 'forge', 'frost', 'gale', 'granite', 'harbor', 'haven',
+    'hazel', 'horizon', 'iron', 'jasper', 'juniper', 'kestrel', 'lantern', 'larch',
+    'linen', 'maple', 'meadow', 'mesa', 'moss', 'oak', 'onyx', 'orchard',
+    'otter', 'peak', 'pebble', 'pine', 'quartz', 'raven', 'ridge', 'river',
+    'rowan', 'signal', 'slate', 'spruce', 'stone', 'summit', 'timber', 'willow',
+)
+
+
+def generate_pairing_code():
+    word = secrets.choice(PAIRING_WORDS)
+    num = secrets.randbelow(9000) + 1000
+    return f'{word}-{num}'
+
+
+def normalize_pairing_code(value):
+    return re.sub(r'[\s-]+', '', str(value or '').strip().lower())
+
+
 def pairing():
     if (BASE / 'admin.json').exists():
         raise SystemExit('Administrator already configured. Pairing cannot replace an existing account.')
-    code = secrets.token_urlsafe(9)
-    module().write(BASE / 'pairing.json', json.dumps({'hash': hashlib.sha256(code.encode()).hexdigest(), 'expires': time.time() + 900}))
+    code = generate_pairing_code()
+    digest = hashlib.sha256(normalize_pairing_code(code).encode()).hexdigest()
+    module().write(BASE / 'pairing.json', json.dumps({'hash': digest, 'expires': time.time() + 900}))
     print('One-time pairing code (expires in 15 minutes): ' + code)
 
 
