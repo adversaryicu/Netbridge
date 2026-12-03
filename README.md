@@ -52,13 +52,17 @@ NetBridge records unredacted traffic within fixed memory bounds suited to the Ca
 
 Review the source and network policy before installing on a device you own or are authorized to administer.
 
-### Option 1: Debian Package (`.deb`) — Recommended
+### Option 1: CardputerZero Store — Recommended
+
+Open the **Store** app on your Cardputer Zero, search for **NetBridge** (or enter Share Code **`NTAP`**), and install directly from the device.
+
+### Option 2: Debian Package (`.deb`)
 
 Download the latest ARM64 `.deb` from [GitHub Releases](https://github.com/adversaryicu/Netbridge/releases) and install it via `apt` on your Cardputer Zero:
 
 ```sh
-wget -O netbridge_0.1.0-1_arm64.deb https://github.com/adversaryicu/Netbridge/releases/download/v0.1.0/netbridge_0.1.0-1_arm64.deb
-sudo apt install -y ./netbridge_0.1.0-1_arm64.deb
+wget -O netbridge_0.1.0-2_arm64.deb https://github.com/adversaryicu/Netbridge/releases/download/v0.1.0-2/netbridge_0.1.0-2_arm64.deb
+sudo apt install -y ./netbridge_0.1.0-2_arm64.deb
 ```
 
 To remove or fully purge the `.deb` install later:
@@ -68,7 +72,7 @@ sudo apt remove netbridge   # Remove app/services (retains CA, admin account & c
 sudo apt purge netbridge    # Remove everything including CA, admin, and service users
 ```
 
-### Option 2: Manual Install from Source
+### Option 3: Manual Install from Source
 
 Over Ethernet SSH on the Cardputer Zero:
 

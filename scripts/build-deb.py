@@ -8,8 +8,8 @@ import subprocess
 import tempfile
 
 PKG_NAME = 'netbridge'
-DEFAULT_VERSION = '0.1.0-1'
-DEFAULT_MAINTAINER = 'MisterDigan <MisterDigan@users.noreply.github.com>'
+DEFAULT_VERSION = '0.1.0-2'
+DEFAULT_MAINTAINER = 'AdversaryICU <adversaryicu@users.noreply.github.com>'
 DEPENDS = (
     'python3, python3-h11, python3-cryptography, python3-pil, python3-venv, '
     'network-manager, nftables, dnsmasq-base | dnsmasq, iw, iproute2, sudo'
